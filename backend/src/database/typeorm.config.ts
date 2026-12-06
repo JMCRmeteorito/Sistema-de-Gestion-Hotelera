@@ -1,0 +1,22 @@
+import type { DataSourceOptions } from 'typeorm';
+import { Room } from '../inventory/rooms/room.entity';
+import { RoomType } from '../inventory/room-types/room-type.entity';
+import { User } from '../users/user.entity';
+import { InitSchema1766000000000 } from './migrations/1766000000000-InitSchema';
+import { SeedInitialInventory1766000000001 } from './migrations/1766000000001-SeedInitialInventory';
+
+export function buildTypeOrmOptions(env: {
+  DATABASE_URL: string;
+  DATABASE_SSL?: string;
+}): DataSourceOptions {
+  return {
+    type: 'postgres',
+    url: env.DATABASE_URL,
+    ssl: env.DATABASE_SSL === 'true',
+    entities: [RoomType, Room, User],
+    migrations: [InitSchema1766000000000, SeedInitialInventory1766000000001],
+    // El esquema solo cambia mediante migraciones, nunca con synchronize.
+    synchronize: false,
+    migrationsRun: true,
+  };
+}

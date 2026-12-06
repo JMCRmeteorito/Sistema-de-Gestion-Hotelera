@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { Public } from '../auth/decorators';
 
 export interface HealthStatus {
   status: 'ok';
@@ -6,6 +7,7 @@ export interface HealthStatus {
   timestamp: string;
 }
 
+@Public()
 @Controller('health')
 export class HealthController {
   @Get()

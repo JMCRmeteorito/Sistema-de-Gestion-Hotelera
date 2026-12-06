@@ -1,0 +1,5 @@
+export enum Role {
+  GUEST = 'HUESPED',
+  RECEPTIONIST = 'RECEPCIONISTA',
+  ADMIN = 'ADMINISTRADOR',
+}
