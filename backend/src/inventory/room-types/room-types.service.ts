@@ -9,7 +9,13 @@ export class RoomTypesService {
   private readonly items = new Map<string, RoomType>();
 
   create(dto: CreateRoomTypeDto): RoomType {
-    const type: RoomType = { id: randomUUID(), ...dto };
+    const type: RoomType = {
+      id: randomUUID(),
+      name: dto.name,
+      description: dto.description,
+      capacity: dto.capacity,
+      basePrice: dto.basePrice,
+    };
     this.items.set(type.id, type);
     return type;
   }

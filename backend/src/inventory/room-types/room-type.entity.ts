@@ -4,4 +4,6 @@ export class RoomType {
   description?: string;
   capacity: number;
   basePrice: number;
+  amenities?: string[];
+  images?: string[];
 }
