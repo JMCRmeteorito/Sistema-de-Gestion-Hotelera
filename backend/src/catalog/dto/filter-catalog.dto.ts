@@ -4,7 +4,7 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
-  IsString,
+  IsUUID,
   Min,
 } from 'class-validator';
 
@@ -24,7 +24,7 @@ export class FilterCatalogDto {
   guests?: number;
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   typeId?: string;
 
   @IsOptional()

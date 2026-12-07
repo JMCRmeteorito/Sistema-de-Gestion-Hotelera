@@ -25,6 +25,8 @@ const config: Config = {
     '!src/**/*.dto.ts',
     '!src/**/*.entity.ts',
     '!src/**/*.enum.ts',
+    '!src/database/**',
+    '!src/testing/**',
   ],
   coverageDirectory: './coverage',
   testEnvironment: 'node',

@@ -34,16 +34,16 @@ export class CatalogService {
     private readonly roomTypesService: RoomTypesService,
   ) {}
 
-  findAll(filter: FilterCatalogDto = {}): CatalogRoom[] {
+  async findAll(filter: FilterCatalogDto = {}): Promise<CatalogRoom[]> {
     this.validateFilters(filter);
 
-    const candidateRooms = this.roomsService.findAll({
+    const candidateRooms = await this.roomsService.findAll({
       status: RoomStatus.AVAILABLE,
       typeId: filter.typeId,
     });
 
     const typesById = new Map<string, RoomType>(
-      this.roomTypesService.findAll().map((type) => [type.id, type]),
+      (await this.roomTypesService.findAll()).map((type) => [type.id, type]),
     );
 
     const result: CatalogRoom[] = [];
@@ -80,14 +80,14 @@ export class CatalogService {
     return result;
   }
 
-  findOne(id: string): CatalogRoom {
-    const room = this.roomsService.findOne(id);
-    const roomType = this.roomTypesService.findOne(room.typeId);
+  async findOne(id: string): Promise<CatalogRoom> {
+    const room = await this.roomsService.findOne(id);
+    const roomType = await this.roomTypesService.findOne(room.typeId);
     return this.toCatalogRoom(room, roomType);
   }
 
-  registerBlockedRange(roomId: string, checkIn: string, checkOut: string): void {
-    this.roomsService.findOne(roomId);
+  async registerBlockedRange(roomId: string, checkIn: string, checkOut: string): Promise<void> {
+    await this.roomsService.findOne(roomId);
     const range = this.parseValidDateRange(checkIn, checkOut);
     const existing = this.blockedRanges.get(roomId) ?? [];
     existing.push(range);
@@ -139,7 +139,7 @@ export class CatalogService {
       status: room.status,
       typeId: roomType.id,
       typeName: roomType.name,
-      description: roomType.description,
+      description: roomType.description ?? undefined,
       capacity: roomType.capacity,
       basePrice: roomType.basePrice,
       amenities: roomType.amenities ?? [],
