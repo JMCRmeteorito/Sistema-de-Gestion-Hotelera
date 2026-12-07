@@ -1,0 +1,7 @@
+export enum ReservationStatus {
+  PENDING = 'PENDIENTE',
+  CONFIRMED = 'CONFIRMADA',
+  CHECKED_IN = 'EN_CURSO',
+  COMPLETED = 'FINALIZADA',
+  CANCELLED = 'CANCELADA',
+}

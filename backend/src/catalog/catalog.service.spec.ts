@@ -1,9 +1,12 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import { RoomStatus } from '../inventory/rooms/room-status.enum';
 import { RoomsService } from '../inventory/rooms/rooms.service';
 import { RoomTypesService } from '../inventory/room-types/room-types.service';
-import { fakeRepositoryProvider } from '../testing/fake.repository';
+import { ReservationStatus } from '../reservations/reservation-status.enum';
+import { Reservation } from '../reservations/reservation.entity';
+import { FakeRepository, fakeRepositoryProvider } from '../testing/fake.repository';
 import { Room } from '../inventory/rooms/room.entity';
 import { RoomType } from '../inventory/room-types/room-type.entity';
 import { CatalogService } from './catalog.service';
@@ -133,5 +136,47 @@ describe('CatalogService', () => {
     expect(detail.typeName).toBe('Deluxe');
 
     await expect(service.findOne('id-inexistente')).rejects.toThrow(NotFoundException);
+  });
+
+  it('filtra reservas activas persistidas cuando el repositorio de reservas está disponible', async () => {
+    const moduleWithRepo: TestingModule = await Test.createTestingModule({
+      providers: [
+        RoomTypesService,
+        RoomsService,
+        CatalogService,
+        fakeRepositoryProvider(RoomType),
+        fakeRepositoryProvider(Room),
+        fakeRepositoryProvider(Reservation),
+      ],
+    }).compile();
+
+    const catalogWithRepo = moduleWithRepo.get(CatalogService);
+    const typesSvc = moduleWithRepo.get(RoomTypesService);
+    const roomsSvc = moduleWithRepo.get(RoomsService);
+    const resRepo = moduleWithRepo.get<FakeRepository<Reservation>>(
+      getRepositoryToken(Reservation),
+    );
+
+    const type = await typesSvc.create({ name: 'Doble', capacity: 2, basePrice: 180000 });
+    const r1 = await roomsSvc.create({ number: '201', floor: 2, typeId: type.id });
+    const r2 = await roomsSvc.create({ number: '202', floor: 2, typeId: type.id });
+
+    await resRepo.save(
+      resRepo.create({
+        code: 'RES-901',
+        roomId: r1.id,
+        checkIn: '2026-12-10',
+        checkOut: '2026-12-15',
+        guests: 2,
+        status: ReservationStatus.CONFIRMED,
+        totalAmount: 900000,
+      }),
+    );
+
+    const available = await catalogWithRepo.findAll({
+      checkIn: '2026-12-11',
+      checkOut: '2026-12-13',
+    });
+    expect(available.map((r) => r.id)).toEqual([r2.id]);
   });
 });

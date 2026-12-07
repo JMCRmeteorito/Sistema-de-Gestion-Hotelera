@@ -1,9 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { RoomStatus } from '../inventory/rooms/room-status.enum';
 import { Room } from '../inventory/rooms/room.entity';
 import { RoomsService } from '../inventory/rooms/rooms.service';
 import { RoomType } from '../inventory/room-types/room-type.entity';
 import { RoomTypesService } from '../inventory/room-types/room-types.service';
+import { ReservationStatus } from '../reservations/reservation-status.enum';
+import { Reservation } from '../reservations/reservation.entity';
 import { FilterCatalogDto } from './dto/filter-catalog.dto';
 
 export interface CatalogRoom {
@@ -25,6 +29,12 @@ interface DateRange {
   end: Date;
 }
 
+const BLOCKING_RESERVATION_STATUSES = new Set<ReservationStatus>([
+  ReservationStatus.PENDING,
+  ReservationStatus.CONFIRMED,
+  ReservationStatus.CHECKED_IN,
+]);
+
 @Injectable()
 export class CatalogService {
   private readonly blockedRanges = new Map<string, DateRange[]>();
@@ -32,6 +42,9 @@ export class CatalogService {
   constructor(
     private readonly roomsService: RoomsService,
     private readonly roomTypesService: RoomTypesService,
+    @Optional()
+    @InjectRepository(Reservation)
+    private readonly reservationsRepo?: Repository<Reservation>,
   ) {}
 
   async findAll(filter: FilterCatalogDto = {}): Promise<CatalogRoom[]> {
@@ -45,6 +58,11 @@ export class CatalogService {
     const typesById = new Map<string, RoomType>(
       (await this.roomTypesService.findAll()).map((type) => [type.id, type]),
     );
+
+    const reservations =
+      filter.checkIn && filter.checkOut && this.reservationsRepo
+        ? await this.reservationsRepo.find()
+        : [];
 
     const result: CatalogRoom[] = [];
 
@@ -69,7 +87,8 @@ export class CatalogService {
       if (
         filter.checkIn &&
         filter.checkOut &&
-        !this.isAvailableForDates(room.id, filter.checkIn, filter.checkOut)
+        (!this.isAvailableForDates(room.id, filter.checkIn, filter.checkOut) ||
+          this.hasOverlappingReservation(reservations, room.id, filter.checkIn, filter.checkOut))
       ) {
         continue;
       }
@@ -129,6 +148,24 @@ export class CatalogService {
     const reqEnd = new Date(checkOut);
 
     return !ranges.some((range) => reqStart < range.end && reqEnd > range.start);
+  }
+
+  private hasOverlappingReservation(
+    reservations: Reservation[],
+    roomId: string,
+    checkIn: string,
+    checkOut: string,
+  ): boolean {
+    const reqStart = new Date(checkIn);
+    const reqEnd = new Date(checkOut);
+
+    return reservations.some(
+      (res) =>
+        res.roomId === roomId &&
+        BLOCKING_RESERVATION_STATUSES.has(res.status) &&
+        reqStart < new Date(res.checkOut) &&
+        reqEnd > new Date(res.checkIn),
+    );
   }
 
   private toCatalogRoom(room: Room, roomType: RoomType): CatalogRoom {
