@@ -1,0 +1,109 @@
+<section class="availability-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Hotel Bahía · RF-02</p>
+      <h1>Consulta de disponibilidad</h1>
+      <p class="subtitle">
+        Verifica las habitaciones libres por rango de fechas, capacidad y tipo de habitación.
+      </p>
+    </div>
+  </header>
+
+  <form class="search-bar" (ngSubmit)="search()">
+    <label class="field">
+      <span>Fecha de entrada</span>
+      <input type="date" name="checkIn" [(ngModel)]="checkIn" required />
+    </label>
+
+    <label class="field">
+      <span>Fecha de salida</span>
+      <input type="date" name="checkOut" [(ngModel)]="checkOut" required />
+    </label>
+
+    <label class="field field-compact">
+      <span>Huéspedes</span>
+      <input type="number" name="guests" min="1" max="10" [(ngModel)]="guests" />
+    </label>
+
+    <label class="field">
+      <span>Tipo de habitación</span>
+      <select name="typeId" [(ngModel)]="typeId">
+        <option value="">Todos los tipos</option>
+        @for (type of roomTypes(); track type.id) {
+          <option [value]="type.id">{{ type.name }}</option>
+        }
+      </select>
+    </label>
+
+    <button type="submit" class="btn-primary" [disabled]="loading()">
+      {{ loading() ? 'Consultando...' : 'Buscar disponibles' }}
+    </button>
+  </form>
+
+  @if (errorMessage()) {
+    <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+  }
+
+  @if (result(); as res) {
+    <div class="summary-banner">
+      <span>
+        <strong>{{ res.totalAvailable }}</strong>
+        {{ res.totalAvailable === 1 ? 'habitación disponible' : 'habitaciones disponibles' }}
+      </span>
+      <span>
+        {{ res.checkIn }} → {{ res.checkOut }} · <strong>{{ res.nights }}</strong>
+        {{ res.nights === 1 ? 'noche' : 'noches' }}
+      </span>
+    </div>
+
+    @if (res.rooms.length === 0) {
+      <div class="empty-state">
+        No hay habitaciones libres para los filtros seleccionados. Prueba otro rango de fechas.
+      </div>
+    } @else {
+      <div class="rooms-grid">
+        @for (room of res.rooms; track room.id) {
+          <article class="room-card">
+            <div class="room-card-top">
+              <div>
+                <span class="room-badge">{{ room.typeName }}</span>
+                <h2>Habitación {{ room.number }}</h2>
+              </div>
+              <span class="status-pill">{{ room.status }}</span>
+            </div>
+
+            <p class="room-meta">
+              Piso {{ room.floor }} · Capacidad: {{ room.capacity }}
+              {{ room.capacity === 1 ? 'huésped' : 'huéspedes' }}
+            </p>
+
+            @if (room.description) {
+              <p class="room-description">{{ room.description }}</p>
+            }
+
+            @if (room.amenities.length > 0) {
+              <ul class="amenities-list">
+                @for (amenity of room.amenities; track amenity) {
+                  <li>{{ amenity }}</li>
+                }
+              </ul>
+            }
+
+            <div class="room-pricing">
+              <div>
+                <span class="price-label">Tarifa por noche</span>
+                <strong>{{ room.basePrice | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</strong>
+              </div>
+              <div class="text-right">
+                <span class="price-label">Estimado ({{ room.nights }} noches)</span>
+                <strong class="total-price">
+                  {{ room.estimatedBaseTotal | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+                </strong>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  }
+</section>
