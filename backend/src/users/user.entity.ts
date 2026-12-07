@@ -21,3 +21,5 @@ export class User {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }
+
+// Comentario para forzar push con correciones de testeo en .env respecto al Docker y .gitignore
