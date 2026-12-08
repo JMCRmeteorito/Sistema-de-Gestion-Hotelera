@@ -195,3 +195,19 @@
 .text-right {
   text-align: right;
 }
+
+.btn-reserve {
+  display: inline-block;
+  text-align: center;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.btn-reserve:hover {
+  background: #0284c7;
+}

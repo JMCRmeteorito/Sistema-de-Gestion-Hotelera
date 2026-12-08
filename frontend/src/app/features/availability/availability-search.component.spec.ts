@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { API_BASE_URL } from '../../core/api.config';
 import { AvailabilitySearchComponent } from './availability-search.component';
 
@@ -11,6 +12,7 @@ describe('AvailabilitySearchComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AvailabilitySearchComponent],
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: 'http://api.test' },

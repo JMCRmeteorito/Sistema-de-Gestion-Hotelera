@@ -42,6 +42,14 @@ export class AuthService {
       .pipe(tap((res) => this.setSession(res.accessToken, res.user)));
   }
 
+  register(fullName: string, email: string, password: string): Observable<AuthUserProfile> {
+    return this.http.post<AuthUserProfile>(`${this.apiBaseUrl}/auth/register`, {
+      fullName,
+      email,
+      password,
+    });
+  }
+
   logout(): void {
     this.tokenSignal.set(null);
     this.userSignal.set(null);
