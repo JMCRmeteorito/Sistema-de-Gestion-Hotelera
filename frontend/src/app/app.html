@@ -24,3 +24,9 @@
 <main class="shell-main">
   <router-outlet />
 </main>
+
+<footer class="app-footer">
+  @if (version(); as v) {
+    <span class="version-badge">v{{ v.version }} · {{ v.commit }}</span>
+  }
+</footer>
