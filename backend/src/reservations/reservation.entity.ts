@@ -50,6 +50,26 @@ export class Reservation {
   status: ReservationStatus;
 
   @Column({
+    name: 'base_amount',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: numericTransformer,
+  })
+  baseAmount: number;
+
+  @Column({
+    name: 'surcharge_amount',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: numericTransformer,
+  })
+  surchargeAmount: number;
+
+  @Column({
     name: 'total_amount',
     type: 'numeric',
     precision: 12,
@@ -58,6 +78,19 @@ export class Reservation {
     transformer: numericTransformer,
   })
   totalAmount: number;
+
+  @Column({
+    name: 'cancellation_fee',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: numericTransformer,
+  })
+  cancellationFee: number;
+
+  @Column({ name: 'cancelled_at', type: 'timestamptz', nullable: true })
+  cancelledAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

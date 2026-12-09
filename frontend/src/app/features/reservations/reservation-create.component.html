@@ -1,0 +1,122 @@
+<section class="reserve-page">
+  <header class="page-header">
+    <p class="eyebrow">Hotel Bahía · RF-03</p>
+    <h1>Confirmar reserva</h1>
+    <a class="back-link" routerLink="/disponibilidad">← Volver a disponibilidad</a>
+  </header>
+
+  @if (errorMessage()) {
+    <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+  }
+
+  @if (created(); as res) {
+    <article class="confirmation-card">
+      <span class="badge-success">Reserva registrada</span>
+      <h2>Código: {{ res.code }}</h2>
+      <p>Estado actual: <strong>{{ res.status }}</strong></p>
+      <p>Fechas: {{ res.checkIn }} → {{ res.checkOut }} · Huéspedes: {{ res.guests }}</p>
+      <p>
+        Total:
+        <strong>{{ res.totalAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</strong>
+      </p>
+      <p class="policy-note">
+        Cancelación sin cargo hasta 48 horas antes del check-in.
+      </p>
+      <a class="btn-primary" routerLink="/reservas">Ver mis reservas</a>
+    </article>
+  } @else if (!roomId || !checkIn || !checkOut) {
+    <div class="empty-state">
+      Selecciona primero una habitación disponible desde
+      <a routerLink="/disponibilidad">Disponibilidad</a>.
+    </div>
+  } @else {
+    <div class="layout-grid">
+      @if (quote(); as q) {
+        <article class="quote-card">
+          <h2>Resumen de tarifa</h2>
+          <p class="room-title">Habitación {{ q.roomNumber }} · {{ q.typeName }}</p>
+          <dl class="breakdown">
+            <div>
+              <dt>Fechas</dt>
+              <dd>{{ q.checkIn }} → {{ q.checkOut }} ({{ q.nights }} noches)</dd>
+            </div>
+            <div>
+              <dt>Tarifa base ({{ q.nights }} × {{ q.nightlyRate | currency: 'COP' : 'symbol-narrow' : '1.0-0' }})</dt>
+              <dd>{{ q.baseAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</dd>
+            </div>
+            <div>
+              <dt>Recargo temporada alta ({{ q.highSeasonNights }} noches · 25%)</dt>
+              <dd>{{ q.surchargeAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</dd>
+            </div>
+            <div class="total-row">
+              <dt>Total a pagar</dt>
+              <dd>{{ q.totalAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</dd>
+            </div>
+          </dl>
+          <p class="policy-note">Cancelación gratuita hasta 48 h antes del check-in.</p>
+        </article>
+      }
+
+      <article class="form-card">
+        @if (!auth.isAuthenticated()) {
+          <div class="auth-tabs">
+            <button
+              type="button"
+              [class.active]="authMode === 'login'"
+              (click)="authMode = 'login'"
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              [class.active]="authMode === 'register'"
+              (click)="authMode = 'register'"
+            >
+              Crear cuenta
+            </button>
+          </div>
+
+          @if (authError()) {
+            <div class="alert-error" role="alert">{{ authError() }}</div>
+          }
+
+          <form class="stack-form" (ngSubmit)="submitAuth()">
+            @if (authMode === 'register') {
+              <label class="field">
+                <span>Nombre completo</span>
+                <input type="text" name="authFullName" [(ngModel)]="authFullName" required />
+              </label>
+            }
+            <label class="field">
+              <span>Correo electrónico</span>
+              <input type="email" name="authEmail" [(ngModel)]="authEmail" required />
+            </label>
+            <label class="field">
+              <span>Contraseña</span>
+              <input type="password" name="authPassword" [(ngModel)]="authPassword" required />
+            </label>
+            <button type="submit" class="btn-primary" [disabled]="authLoading()">
+              {{ authLoading() ? 'Procesando...' : authMode === 'login' ? 'Ingresar' : 'Registrarme' }}
+            </button>
+          </form>
+        } @else {
+          <h2>Datos del huésped</h2>
+          <form class="stack-form" (ngSubmit)="confirmReservation()">
+            <label class="field">
+              <span>Nombre del titular</span>
+              <input type="text" name="guestName" [(ngModel)]="guestName" />
+            </label>
+            <label class="field">
+              <span>Número de huéspedes</span>
+              <input type="number" name="guests" min="1" max="10" [(ngModel)]="guests" required />
+            </label>
+            <button type="submit" class="btn-primary" [disabled]="loading()">
+              {{ loading() ? 'Confirmando...' : 'Confirmar reserva' }}
+            </button>
+          </form>
+        }
+      </article>
+    </div>
+  }
+</section>
+

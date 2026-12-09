@@ -9,6 +9,7 @@ import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { ObservabilityModule } from './observability/observability.module';
+import { ReservationsModule } from './reservations/reservations.module';
 import { SeedModule } from './seed/seed.module';
 import { UsersModule } from './users/users.module';
 
@@ -21,6 +22,7 @@ import { UsersModule } from './users/users.module';
     InventoryModule,
     CatalogModule,
     AvailabilityModule,
+    ReservationsModule,
     ObservabilityModule,
     SeedModule,
   ],

@@ -1,0 +1,118 @@
+<section class="reservations-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Hotel Bahía · RF-03</p>
+      <h1>{{ auth.canAccessReception() ? 'Gestión de reservas' : 'Mis reservas' }}</h1>
+    </div>
+    <a class="btn-primary" routerLink="/disponibilidad">+ Nueva reserva</a>
+  </header>
+
+  @if (!auth.isAuthenticated()) {
+    <section class="login-card">
+      <h2>Inicia sesión para ver tus reservas</h2>
+      @if (loginError()) {
+        <div class="alert-error" role="alert">{{ loginError() }}</div>
+      }
+      <form class="stack-form" (ngSubmit)="submitLogin()">
+        <label class="field">
+          <span>Correo electrónico</span>
+          <input type="email" name="email" [(ngModel)]="loginEmail" required />
+        </label>
+        <label class="field">
+          <span>Contraseña</span>
+          <input type="password" name="password" [(ngModel)]="loginPassword" required />
+        </label>
+        <button type="submit" class="btn-primary" [disabled]="loginLoading()">
+          {{ loginLoading() ? 'Ingresando...' : 'Iniciar sesión' }}
+        </button>
+      </form>
+    </section>
+  } @else {
+    <div class="filter-bar">
+      <label class="field">
+        <span>Código</span>
+        <input
+          type="text"
+          name="codeFilter"
+          placeholder="BAH-..."
+          [(ngModel)]="codeFilter"
+          (change)="loadReservations()"
+        />
+      </label>
+
+      <label class="field">
+        <span>Estado</span>
+        <select name="statusFilter" [(ngModel)]="statusFilter" (change)="loadReservations()">
+          <option value="">Todos</option>
+          <option value="PENDIENTE">Pendiente</option>
+          <option value="CONFIRMADA">Confirmada</option>
+          <option value="EN_CURSO">En curso</option>
+          <option value="FINALIZADA">Finalizada</option>
+          <option value="CANCELADA">Cancelada</option>
+        </select>
+      </label>
+
+      <button type="button" class="btn-secondary" (click)="loadReservations()" [disabled]="loading()">
+        {{ loading() ? 'Cargando...' : 'Actualizar' }}
+      </button>
+    </div>
+
+    @if (feedback()) {
+      <div class="alert-info">{{ feedback() }}</div>
+    }
+    @if (errorMessage()) {
+      <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+    }
+
+    @if (reservations().length === 0) {
+      <div class="empty-state">No hay reservas registradas para los filtros actuales.</div>
+    } @else {
+      <div class="cards-list">
+        @for (res of reservations(); track res.id) {
+          <article class="res-card">
+            <div class="res-head">
+              <div>
+                <strong>{{ res.code }}</strong>
+                @if (res.guestName) {
+                  <span class="guest-name">· {{ res.guestName }}</span>
+                }
+              </div>
+              <span class="status-badge">{{ res.status }}</span>
+            </div>
+
+            <p class="res-dates">
+              {{ res.checkIn }} → {{ res.checkOut }} · {{ res.guests }}
+              {{ res.guests === 1 ? 'huésped' : 'huéspedes' }}
+            </p>
+
+            <div class="res-amounts">
+              <span>Base: {{ res.baseAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</span>
+              <span>Recargo: {{ res.surchargeAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</span>
+              <strong>Total: {{ res.totalAmount | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</strong>
+              @if (res.cancellationFee > 0) {
+                <span class="fee-tag">
+                  Cargo cancelación:
+                  {{ res.cancellationFee | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+                </span>
+              }
+            </div>
+
+            <div class="res-actions">
+              @if (auth.canAccessReception() && res.status === 'PENDIENTE') {
+                <button type="button" class="btn-secondary" (click)="confirm(res)">
+                  Confirmar
+                </button>
+              }
+              @if (res.status === 'PENDIENTE' || res.status === 'CONFIRMADA') {
+                <button type="button" class="btn-danger" (click)="cancel(res)">
+                  Cancelar
+                </button>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  }
+</section>
+

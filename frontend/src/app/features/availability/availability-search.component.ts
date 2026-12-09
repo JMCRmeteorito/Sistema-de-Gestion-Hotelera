@@ -1,6 +1,7 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   AvailabilityApiService,
   type AvailableRoomsResult,
@@ -17,7 +18,7 @@ function formatIsoDate(date: Date): string {
 @Component({
   selector: 'app-availability-search',
   standalone: true,
-  imports: [CommonModule, FormsModule, CurrencyPipe],
+  imports: [CommonModule, FormsModule, CurrencyPipe, RouterLink],
   templateUrl: './availability-search.component.html',
   styleUrl: './availability-search.component.scss',
 })

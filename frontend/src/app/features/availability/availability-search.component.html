@@ -101,6 +101,19 @@
                 </strong>
               </div>
             </div>
+
+            <a
+              class="btn-reserve"
+              routerLink="/reservas/nueva"
+              [queryParams]="{
+                roomId: room.id,
+                checkIn: res.checkIn,
+                checkOut: res.checkOut,
+                guests: guests,
+              }"
+            >
+              Reservar habitación
+            </a>
           </article>
         }
       </div>
