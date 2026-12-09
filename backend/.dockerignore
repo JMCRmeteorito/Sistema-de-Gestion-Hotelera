@@ -1,0 +1,20 @@
+# Nunca copiar secretos ni basura a la imagen
+.env
+.env.*
+!.env.example
+
+node_modules
+dist
+coverage
+test
+*.md
+.agents
+.claude
+.git
+.gitignore
+.gitattributes
+Dockerfile
+.dockerignore
+
+# Caché de compilación generada por tsc: no pertenece a la imagen
+*.tsbuildinfo
