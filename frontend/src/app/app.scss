@@ -86,3 +86,17 @@
   margin: 0 auto;
   padding: 1.5rem 1.25rem 2.5rem;
 }
+
+.app-footer {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 1.25rem 1.25rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.version-badge {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-family: monospace;
+}
