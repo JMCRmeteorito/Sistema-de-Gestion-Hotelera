@@ -12,6 +12,7 @@ import { ObservabilityModule } from './observability/observability.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { SeedModule } from './seed/seed.module';
 import { UsersModule } from './users/users.module';
+import { SuppliesModule } from './supplies/supplies.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module';
     CatalogModule,
     AvailabilityModule,
     ReservationsModule,
+    SuppliesModule,
     ObservabilityModule,
     SeedModule,
   ],
