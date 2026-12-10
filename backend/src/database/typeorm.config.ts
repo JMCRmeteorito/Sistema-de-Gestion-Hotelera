@@ -12,6 +12,8 @@ import { RoomSupply } from '../supplies/room-supply.entity';
 import { SupplyItem } from '../supplies/supply-item.entity';
 import { AddSuppliesAndCharges1766000000004 } from './migrations/1766000000004-AddSuppliesAndCharges';
 import { SeedInitialSupplies1766000000005 } from './migrations/1766000000005-SeedInitialSupplies';
+import { RoomChange } from '../reception/room-change.entity';
+import { AddRoomChanges1766000000010 } from './migrations/1766000000010-AddRoomChanges';
 
 export function buildTypeOrmOptions(env: {
   DATABASE_URL: string;
@@ -21,14 +23,15 @@ export function buildTypeOrmOptions(env: {
     type: 'postgres',
     url: env.DATABASE_URL,
     ssl: env.DATABASE_SSL === 'true',
-    entities: [RoomType, Room, User, Reservation, SupplyItem, RoomSupply, ReservationCharge],
+    entities: [RoomType, Room, User, Reservation, SupplyItem, RoomSupply, ReservationCharge, RoomChange],
     migrations: [
       InitSchema1766000000000,
       SeedInitialInventory1766000000001,
       AddReservationsTable1766000000002,
       AddReservationPricingAndCancellation1766000000003,
       AddSuppliesAndCharges1766000000004,
-      SeedInitialSupplies1766000000005
+      SeedInitialSupplies1766000000005,
+      AddRoomChanges1766000000010,
     ],
     // El esquema solo cambia mediante migraciones, nunca con synchronize.
     synchronize: false,

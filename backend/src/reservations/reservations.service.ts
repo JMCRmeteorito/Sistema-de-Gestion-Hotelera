@@ -18,6 +18,7 @@ import { FilterReservationsDto } from './dto/filter-reservations.dto';
 import { QuoteReservationDto } from './dto/quote-reservation.dto';
 import { ReservationStatus } from './reservation-status.enum';
 import { Reservation } from './reservation.entity';
+import { hotelToday } from '../common/hotel-date';
 
 const MS_PER_DAY = 86_400_000;
 const MS_PER_HOUR = 3_600_000;
@@ -99,7 +100,7 @@ export class ReservationsService {
     const checkOut = this.normalizeIsoDate(dto.checkOut, 'checkOut');
     const nights = this.calculateNights(checkIn, checkOut);
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = hotelToday();
     if (checkIn < todayIso) {
       throw new BadRequestException('No se pueden crear reservas en fechas pasadas');
     }
@@ -182,6 +183,13 @@ export class ReservationsService {
     if (nextStatus === ReservationStatus.CANCELLED) {
       const result = await this.cancel(id, actor);
       return result.reservation;
+    }
+
+    // El check-in y el check-out cambian el estado de la habitacion
+    if (nextStatus === ReservationStatus.CHECKED_IN || nextStatus === ReservationStatus.COMPLETED) {
+      throw new BadRequestException(
+        'El check-in y el check-out se registran con POST /reservations/:id/check-in y /check-out',
+      );
     }
 
     const reservation = await this.findOne(id, actor);

@@ -19,6 +19,7 @@ import {
 } from './availability.types';
 import { MonthlyCalendarQueryDto } from './dto/monthly-calendar-query.dto';
 import { QueryAvailableRoomsDto } from './dto/query-available-rooms.dto';
+import { hotelToday } from '../common/hotel-date';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -41,7 +42,7 @@ export class AvailabilityService {
     const checkIn = this.normalizeIsoDate(query.checkIn, 'checkIn');
     const checkOut = this.normalizeIsoDate(query.checkOut, 'checkOut');
     const nights = this.calculateNights(checkIn, checkOut);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = hotelToday();
 
     const [rooms, roomTypes, reservations] = await Promise.all([
       this.roomsService.findAll({ typeId: query.typeId }),
