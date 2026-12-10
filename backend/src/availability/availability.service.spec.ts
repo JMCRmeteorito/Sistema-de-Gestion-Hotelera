@@ -10,6 +10,7 @@ import { ReservationStatus } from '../reservations/reservation-status.enum';
 import { Reservation } from '../reservations/reservation.entity';
 import { FakeRepository, fakeRepositoryProvider } from '../testing/fake.repository';
 import { AvailabilityService } from './availability.service';
+import { hotelToday } from '../common/hotel-date';
 
 describe('AvailabilityService', () => {
   let service: AvailabilityService;
@@ -98,8 +99,8 @@ describe('AvailabilityService', () => {
     });
 
     // Hoy o pasado excluye habitaciones en estado OCUPADA
-    const today = new Date().toISOString().slice(0, 10);
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const today = hotelToday();
+    const tomorrow = hotelToday(new Date(Date.now() + 86_400_000));
     const todayResult = await service.findAvailableRooms({
       checkIn: today,
       checkOut: tomorrow,
