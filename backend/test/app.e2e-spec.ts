@@ -4,6 +4,9 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 
+// Levantar la app con migraciones puede tardar más que el timeout por defecto de Jest.
+jest.setTimeout(60000);
+
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
 
