@@ -8,6 +8,9 @@
     <nav class="nav-links" aria-label="Navegación principal">
       <a routerLink="/disponibilidad" routerLinkActive="active">Disponibilidad</a>
       <a routerLink="/recepcion/calendario" routerLinkActive="active">Calendario Recepción</a>
+      @if (auth.isAdmin()) {
+        <a routerLink="/admin" routerLinkActive="active">Panel Admin</a>
+      }
     </nav>
 
     <div class="session-area">

@@ -35,6 +35,7 @@ export class AuthService {
     const role = this.userSignal()?.role;
     return role === 'RECEPCIONISTA' || role === 'ADMINISTRADOR';
   });
+  readonly isAdmin = computed(() => this.userSignal()?.role === 'ADMINISTRADOR');
 
   login(email: string, password: string): Observable<LoginResponse> {
     return this.http

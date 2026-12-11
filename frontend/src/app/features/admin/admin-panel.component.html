@@ -1,0 +1,191 @@
+<section class="admin-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Administración · RF-07</p>
+      <h1>Panel administrativo</h1>
+      <p class="subtitle">
+        Ocupación diaria, ingresos por mes y reservas por estado.
+      </p>
+    </div>
+  </header>
+
+  @if (!auth.isAdmin()) {
+    <section class="login-card">
+      <h2>Acceso restringido a Administración</h2>
+      <p>
+        Inicia sesión con una cuenta de <strong>Administrador</strong> para ver las métricas
+        del hotel.
+      </p>
+
+      @if (loginError()) {
+        <div class="alert-error" role="alert">{{ loginError() }}</div>
+      }
+
+      <form class="login-form" (ngSubmit)="submitLogin()">
+        <label class="field">
+          <span>Correo electrónico</span>
+          <input
+            type="email"
+            name="email"
+            [(ngModel)]="loginEmail"
+            placeholder="admin@hotel.local"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Contraseña</span>
+          <input type="password" name="password" [(ngModel)]="loginPassword" required />
+        </label>
+
+        <button type="submit" class="btn-primary" [disabled]="loginLoading()">
+          {{ loginLoading() ? 'Ingresando...' : 'Iniciar sesión' }}
+        </button>
+      </form>
+    </section>
+  } @else {
+    @if (errorMessage()) {
+      <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+    }
+
+    <section class="metrics-section">
+      <div class="section-head">
+        <h2>Ocupación diaria</h2>
+        <div class="filters">
+          <label class="field-inline">
+            <span>Mes</span>
+            <select name="occMonth" [(ngModel)]="occupancyMonth">
+              @for (name of monthNames; track $index) {
+                <option [ngValue]="$index + 1">{{ name }}</option>
+              }
+            </select>
+          </label>
+          <label class="field-inline">
+            <span>Año</span>
+            <input type="number" name="occYear" min="2000" max="2100" [(ngModel)]="occupancyYear" />
+          </label>
+          <button type="button" class="btn-secondary" (click)="loadOccupancy()">
+            Consultar
+          </button>
+        </div>
+      </div>
+
+      @if (occupancy(); as report) {
+        <div class="summary-cards">
+          <div class="summary-card">
+            <span>Habitaciones</span>
+            <strong>{{ report.totalRooms }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>Noches habitación ocupadas</span>
+            <strong>{{ report.summary.occupiedRoomNights }} / {{ report.summary.totalRoomNights }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>Ocupación del mes</span>
+            <strong>{{ report.summary.occupancyRate }}%</strong>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="metrics-table">
+            <thead>
+              <tr>
+                <th>Día</th>
+                <th>Ocupadas</th>
+                <th>Libres</th>
+                <th>Ocupación</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (day of report.daily; track day.date) {
+                <tr>
+                  <td>{{ dayLabel(day.date) }} / {{ report.month }} / {{ report.year }}</td>
+                  <td>{{ day.occupied }}</td>
+                  <td>{{ day.free }}</td>
+                  <td>
+                    <div class="rate-cell">
+                      <div class="rate-bar" [style.width.%]="day.occupancyRate"></div>
+                      <span>{{ day.occupancyRate }}%</span>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (loading()) {
+        <p class="muted">Cargando ocupación...</p>
+      }
+    </section>
+
+    <section class="metrics-section">
+      <div class="section-head">
+        <h2>Ingresos por mes</h2>
+        <div class="filters">
+          <label class="field-inline">
+            <span>Año</span>
+            <input type="number" name="incYear" min="2000" max="2100" [(ngModel)]="incomeYear" />
+          </label>
+          <button type="button" class="btn-secondary" (click)="loadIncome()">Consultar</button>
+        </div>
+      </div>
+
+      @if (income(); as report) {
+        <div class="table-wrap">
+          <table class="metrics-table">
+            <thead>
+              <tr>
+                <th>Mes</th>
+                <th>Hospedaje</th>
+                <th>Consumos</th>
+                <th>Cancelaciones</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of report.months; track row.month) {
+                <tr>
+                  <td>{{ monthNames[row.month - 1] }}</td>
+                  <td>{{ row.lodging | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</td>
+                  <td>{{ row.charges | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</td>
+                  <td>{{ row.cancellationFees | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</td>
+                  <td><strong>{{ row.total | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</strong></td>
+                </tr>
+              }
+              <tr class="total-row">
+                <td>Total {{ report.year }}</td>
+                <td colspan="3"></td>
+                <td><strong>{{ report.total | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="metrics-section">
+      <div class="section-head">
+        <h2>Reservas por estado</h2>
+        <button type="button" class="btn-secondary" (click)="loadStatusReport()">
+          Actualizar
+        </button>
+      </div>
+
+      @if (statusReport(); as report) {
+        <div class="status-cards">
+          @for (status of statusOrder; track status) {
+            <div class="status-card">
+              <span class="status-label">{{ status }}</span>
+              <strong>{{ statusCount(status) }}</strong>
+              <div class="rate-cell">
+                <div class="rate-bar" [style.width.%]="statusPercent(status)"></div>
+                <span>{{ statusPercent(status) }}%</span>
+              </div>
+            </div>
+          }
+        </div>
+        <p class="muted">Total de reservas registradas: {{ report.total }}</p>
+      }
+    </section>
+  }
+</section>
