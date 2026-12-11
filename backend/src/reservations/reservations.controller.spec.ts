@@ -7,7 +7,7 @@ import { RoomType } from '../inventory/room-types/room-type.entity';
 import { RoomTypesService } from '../inventory/room-types/room-types.service';
 import { Room } from '../inventory/rooms/room.entity';
 import { RoomsService } from '../inventory/rooms/rooms.service';
-import { fakeRepositoryProvider } from '../testing/fake.repository';
+import { createFakeDatabase } from '../testing/fake-database';
 import { ReservationStatus } from './reservation-status.enum';
 import { Reservation } from './reservation.entity';
 import { ReservationsController } from './reservations.controller';
@@ -26,15 +26,14 @@ describe('ReservationsController', () => {
   };
 
   beforeEach(async () => {
+    const db = createFakeDatabase([RoomType, Room, Reservation]);
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ReservationsController],
       providers: [
         RoomTypesService,
         RoomsService,
         ReservationsService,
-        fakeRepositoryProvider(RoomType),
-        fakeRepositoryProvider(Room),
-        fakeRepositoryProvider(Reservation),
+        ...db.providers,
       ],
     }).compile();
 

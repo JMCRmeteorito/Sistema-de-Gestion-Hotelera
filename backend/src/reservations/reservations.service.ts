@@ -7,11 +7,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import type { AuthUser } from '../auth/auth.types';
 import { Role } from '../auth/role.enum';
 import { RoomTypesService } from '../inventory/room-types/room-types.service';
 import { RoomStatus } from '../inventory/rooms/room-status.enum';
+import { Room } from '../inventory/rooms/room.entity';
 import { RoomsService } from '../inventory/rooms/rooms.service';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { FilterReservationsDto } from './dto/filter-reservations.dto';
@@ -68,6 +69,7 @@ export class ReservationsService {
     private readonly repo: Repository<Reservation>,
     private readonly roomsService: RoomsService,
     private readonly roomTypesService: RoomTypesService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async quote(dto: QuoteReservationDto): Promise<ReservationQuote> {
@@ -117,37 +119,58 @@ export class ReservationsService {
       );
     }
 
-    const existing = await this.repo.find({ where: { roomId: room.id } });
-    const hasOverlap = existing.some(
-      (res) =>
-        BLOCKING_STATUSES.has(res.status) &&
-        this.rangesOverlap(res.checkIn, res.checkOut, checkIn, checkOut),
-    );
-    if (hasOverlap) {
-      throw new ConflictException('La habitación ya tiene una reserva activa en ese rango de fechas');
-    }
-
     const pricing = this.calculatePricing(checkIn, nights, roomType.basePrice);
-    const code = await this.generateUniqueCode();
     const initialStatus =
       actor.role === Role.GUEST ? ReservationStatus.PENDING : ReservationStatus.CONFIRMED;
 
-    return this.repo.save(
-      this.repo.create({
-        code,
-        roomId: room.id,
-        userId: actor.id,
-        guestName: dto.guestName?.trim() || actor.email,
-        checkIn,
-        checkOut,
-        guests: dto.guests,
-        status: initialStatus,
-        baseAmount: pricing.baseAmount,
-        surchargeAmount: pricing.surchargeAmount,
-        totalAmount: pricing.totalAmount,
-        cancellationFee: 0,
-      }),
-    );
+    return this.dataSource.transaction(async (manager) => {
+      // RF-09: bloquea la fila de la habitación (SELECT ... FOR UPDATE). Dos reservas
+      // simultáneas del mismo cuarto se serializan aquí: la segunda espera el commit
+      // de la primera y luego ve su reserva al comprobar solapamientos.
+      const lockedRoom = await manager.getRepository(Room).findOne({
+        where: { id: room.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedRoom) {
+        throw new NotFoundException(`Habitación ${room.id} no existe`);
+      }
+      if (lockedRoom.status === RoomStatus.MAINTENANCE) {
+        throw new BadRequestException(
+          'La habitación está en mantenimiento y no se puede reservar',
+        );
+      }
+
+      const reservationRepo = manager.getRepository(Reservation);
+      const existing = await reservationRepo.find({ where: { roomId: room.id } });
+      const hasOverlap = existing.some(
+        (res) =>
+          BLOCKING_STATUSES.has(res.status) &&
+          this.rangesOverlap(res.checkIn, res.checkOut, checkIn, checkOut),
+      );
+      if (hasOverlap) {
+        throw new ConflictException(
+          'La habitación ya tiene una reserva activa en ese rango de fechas',
+        );
+      }
+
+      const code = await this.generateUniqueCode(reservationRepo);
+      return reservationRepo.save(
+        reservationRepo.create({
+          code,
+          roomId: room.id,
+          userId: actor.id,
+          guestName: dto.guestName?.trim() || actor.email,
+          checkIn,
+          checkOut,
+          guests: dto.guests,
+          status: initialStatus,
+          baseAmount: pricing.baseAmount,
+          surchargeAmount: pricing.surchargeAmount,
+          totalAmount: pricing.totalAmount,
+          cancellationFee: 0,
+        }),
+      );
+    });
   }
 
   async findAll(filter: FilterReservationsDto, actor: AuthUser): Promise<Reservation[]> {
@@ -276,10 +299,12 @@ export class ReservationsService {
     return mmdd >= 1215 || mmdd <= 115 || (mmdd >= 615 && mmdd <= 715);
   }
 
-  private async generateUniqueCode(): Promise<string> {
+  private async generateUniqueCode(
+    repo: Repository<Reservation> = this.repo,
+  ): Promise<string> {
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = `BAH-${randomBytes(3).toString('hex').toUpperCase()}`;
-      if (!(await this.repo.existsBy({ code }))) {
+      if (!(await repo.existsBy({ code }))) {
         return code;
       }
     }
