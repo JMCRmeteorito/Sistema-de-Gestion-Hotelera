@@ -13,3 +13,12 @@ export function hotelToday(now: Date = new Date()): string {
     day: '2-digit',
   }).format(now);
 }
+
+/** Mes de un instante en la zona del hotel, como "YYYY-MM" (para agrupar ingresos). */
+export function hotelYearMonth(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: HOTEL_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).format(date);
+}
