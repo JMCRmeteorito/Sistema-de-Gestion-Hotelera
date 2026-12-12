@@ -5,6 +5,7 @@ name: CD - Despliegue en la nube
 #   2. Aplica las migraciones en Neon con esa misma imagen (antes de cambiar la API).
 #   3. Pide a Render que despliegue esa imagen exacta y espera a que esté en línea.
 #   4. Pide a Render que publique el frontend estático.
+#   5. Ejecuta pruebas de humo contra la API y el frontend ya publicados.
 # Al crear una etiqueta v*, solo publica la imagen con la etiqueta de versión (no despliega).
 # Guía completa y secretos necesarios: docs/DESPLIEGUE.md
 
@@ -227,4 +228,64 @@ jobs:
             echo "- Imagen: \`${IMAGE_REF}\`"
             echo "- API: ${API_URL:-(defina API_PUBLIC_URL)}"
             echo "- Web: ${WEB_URL:-(defina WEB_PUBLIC_URL)}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  smoke-test:
+    name: Pruebas de humo post-despliegue
+    needs: [build-image, deploy-web]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Verificar API, proxy y frontend
+        env:
+          API_URL: ${{ vars.API_PUBLIC_URL || 'https://hotel-bahia-api.onrender.com' }}
+          WEB_URL: ${{ vars.WEB_PUBLIC_URL || 'https://hotel-bahia-web.onrender.com' }}
+          EXPECTED_COMMIT: ${{ needs.build-image.outputs.commit }}
+        run: |
+          set -euo pipefail
+          API_URL="${API_URL%/}"
+          WEB_URL="${WEB_URL%/}"
+
+          api_health() {
+            curl -fsS -m 20 "${API_URL}/health" | jq -e '.status == "ok"' >/dev/null
+          }
+
+          api_version() {
+            curl -fsS -m 20 "${API_URL}/version" |
+              jq -e --arg expected "$EXPECTED_COMMIT" '.commit == $expected' >/dev/null
+          }
+
+          web_index() {
+            curl -fsS -m 20 "${WEB_URL}/" | grep -q '<app-root'
+          }
+
+          web_api_health() {
+            curl -fsS -m 20 "${WEB_URL}/api/health" | jq -e '.status == "ok"' >/dev/null
+          }
+
+          web_api_version() {
+            curl -fsS -m 20 "${WEB_URL}/api/version" |
+              jq -e --arg expected "$EXPECTED_COMMIT" '.commit == $expected' >/dev/null
+          }
+
+          ok=false
+          for i in $(seq 1 40); do
+            if api_health && api_version && web_index && web_api_health && web_api_version; then
+              ok=true
+              break
+            fi
+            echo "Prueba de humo pendiente (intento $i/40); reintentando en 10 s..."
+            sleep 10
+          done
+
+          if [ "$ok" != "true" ]; then
+            echo "::error::La API o el frontend no respondieron correctamente tras el despliegue."
+            exit 1
+          fi
+
+          {
+            echo "### Smoke test correcto"
+            echo "- API: ${API_URL}/health y /version"
+            echo "- Web: ${WEB_URL}/ y ${WEB_URL}/api/*"
+            echo "- Commit verificado: \`${EXPECTED_COMMIT}\`"
           } >> "$GITHUB_STEP_SUMMARY"
