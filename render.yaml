@@ -10,7 +10,7 @@ services:
       # PRIMERA VEZ: reemplace OWNER/REPO (en minúsculas) y la etiqueta por la imagen que publicó el
       # pipeline (aparece en el resumen de la ejecución de "CD"). Después, el pipeline cambia la
       # etiqueta en cada despliegue con el parámetro imgURL del hook: no edite esta línea para desplegar.
-      url: ghcr.io/OWNER/REPO/backend:sha-0000000
+      url: ghcr.io/jmcrmeteorito/sistema-de-gestion-hotelera/backend:sha-0ff8473
     plan: free
     region: virginia # la más cercana a Colombia; use la misma región de Neon (AWS US East 1)
     healthCheckPath: /health
