@@ -23,6 +23,12 @@ export function buildTypeOrmOptions(env: {
     type: 'postgres',
     url: env.DATABASE_URL,
     ssl: env.DATABASE_SSL === 'true',
+    extra: {
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 20_000,
+      keepAlive: true,
+    },
     entities: [RoomType, Room, User, Reservation, SupplyItem, RoomSupply, ReservationCharge, RoomChange],
     migrations: [
       InitSchema1766000000000,
