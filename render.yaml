@@ -1,0 +1,68 @@
+# Infraestructura en Render (Blueprint). Guía paso a paso: docs/DESPLIEGUE.md
+# Los secretos (sync: false) se escriben en el panel de Render al crear el Blueprint; nunca en este archivo.
+
+services:
+  # ---- API (NestJS): contenedor persistente con la imagen publicada en GHCR (no es serverless) ----
+  - type: web
+    name: hotel-bahia-api
+    runtime: image
+    image:
+      # PRIMERA VEZ: reemplace OWNER/REPO (en minúsculas) y la etiqueta por la imagen que publicó el
+      # pipeline (aparece en el resumen de la ejecución de "CD"). Después, el pipeline cambia la
+      # etiqueta en cada despliegue con el parámetro imgURL del hook: no edite esta línea para desplegar.
+      url: ghcr.io/jmcrmeteorito/sistema-de-gestion-hotelera/backend:sha-0ff8473
+    plan: free
+    region: virginia # la más cercana a Colombia; use la misma región de Neon (AWS US East 1)
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL # cadena DIRECTA de Neon con ?sslmode=verify-full
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET # Render genera un valor aleatorio de 256 bits
+        generateValue: true
+      - key: JWT_EXPIRES_IN_SECONDS
+        value: "3600"
+      - key: HOTEL_TIMEZONE
+        value: America/Bogota
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_RECEPTIONIST_EMAIL
+        sync: false
+      - key: SEED_RECEPTIONIST_PASSWORD
+        sync: false
+      - key: SEED_GUEST_EMAIL
+        sync: false
+      - key: SEED_GUEST_PASSWORD
+        sync: false
+
+  # ---- Frontend (Angular): sitio estático ----
+  - type: web
+    name: hotel-bahia-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist/frontend/browser
+    autoDeployTrigger: "off" # lo publica el pipeline con el deploy hook, después de la API
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+    routes:
+      # El frontend llama a /api/...: Render reenvía esas peticiones a la API (sin CORS), igual que nginx en Docker.
+      # Si el nombre del servicio de la API estaba ocupado, Render le agrega un sufijo: ajuste este destino.
+      - type: rewrite
+        source: /api/*
+        destination: https://hotel-bahia-api.onrender.com/*
+      # Aplicación de una sola página: cualquier otra ruta devuelve index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
