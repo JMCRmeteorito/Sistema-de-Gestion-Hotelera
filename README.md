@@ -18,3 +18,10 @@ docker compose up --build # no confundir .env de la raiz con .env en backend/ pa
 
 Para detener todo se utiliza: `docker compose down` 
 (agregar `-v` para borrar también la base de datos).
+
+## Como desplegar en la nube:
+
+Cada merge a `main` publica la imagen en GHCR, se migra la base de datos en Neon y despliega la API junto el frontend en Render. 
+
+Si se requiere de mas contextualizacion, recurrir a la carpeta `docs` con la guia paso por paso desde
+la inicializacion en Neon.
