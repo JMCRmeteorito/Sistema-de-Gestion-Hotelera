@@ -1,0 +1,230 @@
+name: CD - Despliegue en la nube
+
+# Qué hace al hacer merge a main:
+#   1. Construye la imagen del backend y la publica en GHCR (etiqueta sha-<commit>, nunca "latest").
+#   2. Aplica las migraciones en Neon con esa misma imagen (antes de cambiar la API).
+#   3. Pide a Render que despliegue esa imagen exacta y espera a que esté en línea.
+#   4. Pide a Render que publique el frontend estático.
+# Al crear una etiqueta v*, solo publica la imagen con la etiqueta de versión (no despliega).
+# Guía completa y secretos necesarios: docs/DESPLIEGUE.md
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+# Un solo despliegue a la vez: los siguientes esperan en cola, nunca se cancelan a medias.
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    name: Construir y publicar imagen en GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.vars.outputs.image }}
+      tag: ${{ steps.vars.outputs.tag }}
+      commit: ${{ steps.vars.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe necesita las etiquetas
+
+      - name: Calcular nombre de la imagen, etiqueta y versión
+        id: vars
+        run: |
+          COMMIT="${GITHUB_SHA::7}"
+          # GHCR exige minúsculas; el repositorio tiene mayúsculas en el nombre.
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/backend"
+            echo "tag=sha-${COMMIT}"
+            echo "commit=${COMMIT}"
+            echo "version=$(git describe --tags --always)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Definir etiquetas (commit y, en etiquetas v*, versión)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}/backend
+          flavor: |
+            latest=false
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=semver,pattern={{version}}
+
+      - name: Verificar que ninguna etiqueta sea "latest"
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          echo "Etiquetas a publicar:"; echo "$TAGS"
+          if echo "$TAGS" | grep -qiE ':latest$'; then
+            echo "::error::Está prohibido publicar la etiqueta latest: un despliegue debe apuntar a un commit o versión concretos."
+            exit 1
+          fi
+
+      - name: Construir y publicar
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          platforms: linux/amd64 # Render solo ejecuta linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.vars.outputs.version }}
+            GIT_COMMIT=${{ steps.vars.outputs.commit }}
+          provenance: false # evita manifiestos extra "unknown/unknown" que complican el despliegue
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Resumen
+        env:
+          IMAGE_REF: ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+        run: |
+          {
+            echo "### Imagen publicada"
+            echo '```'
+            echo "${IMAGE_REF}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  migrate-db:
+    name: Aplicar migraciones en Neon
+    needs: build-image
+    if: github.ref_type == 'branch' # en etiquetas v* solo se publica la imagen
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Ejecutar migraciones con la imagen recién publicada
+        env:
+          IMAGE_REF: ${{ needs.build-image.outputs.image }}:${{ needs.build-image.outputs.tag }}
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta el secreto NEON_DATABASE_URL (Settings > Environments > production). Ver docs/DESPLIEGUE.md"
+            exit 1
+          fi
+          # Neon suspende el cómputo tras unos minutos sin uso: la primera conexión puede tardar o fallar. Se reintenta.
+          for attempt in 1 2 3; do
+            if docker run --rm -e DATABASE_URL -e DATABASE_SSL=true "$IMAGE_REF" \
+                node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js; then
+              echo "Migraciones aplicadas (intento $attempt)."
+              exit 0
+            fi
+            echo "Intento $attempt falló; Neon puede estar despertando. Reintento en 15 s..."
+            sleep 15
+          done
+          echo "::error::No se pudieron aplicar las migraciones en Neon tras 3 intentos."
+          exit 1
+
+  deploy-api:
+    name: Desplegar API en Render
+    needs: [build-image, migrate-db]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Pedir a Render que despliegue esta imagen exacta
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+          IMAGE_REF: ${{ needs.build-image.outputs.image }}:${{ needs.build-image.outputs.tag }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Falta el secreto RENDER_DEPLOY_HOOK_API. Ver docs/DESPLIEGUE.md"
+            exit 1
+          fi
+          # La URL del hook es secreta: nunca se imprime.
+          IMG_ENC="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$IMAGE_REF")"
+          case "$HOOK" in *\?*) SEP='&' ;; *) SEP='?' ;; esac
+          STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${HOOK}${SEP}imgURL=${IMG_ENC}")"
+          case "$STATUS" in
+            200|201|202) echo "Render aceptó el despliegue de ${IMAGE_REF} (HTTP $STATUS)." ;;
+            401) echo "::error::Render respondió 401: la clave del hook es inválida (¿se regeneró?)."; exit 1 ;;
+            404) echo "::error::Render respondió 404: imgURL inválida. Debe coincidir con la imagen configurada en el servicio salvo por la etiqueta."; exit 1 ;;
+            *)   echo "::error::Render respondió HTTP $STATUS."; exit 1 ;;
+          esac
+
+      - name: Esperar a que la versión nueva esté en línea
+        env:
+          API_URL: ${{ vars.API_PUBLIC_URL }}
+          EXPECTED: ${{ needs.build-image.outputs.commit }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::error::Falta la variable API_PUBLIC_URL (por ejemplo https://hotel-bahia-api.onrender.com). Ver docs/DESPLIEGUE.md"
+            exit 1
+          fi
+          # /version informa el commit de la imagen en ejecución (issue #10). Hasta ~10 minutos:
+          # descarga de la imagen, migraciones y, en el plan gratuito, arranque en frío.
+          for i in $(seq 1 40); do
+            BODY="$(curl -fsS -m 20 "${API_URL%/}/version" 2>/dev/null || true)"
+            LIVE="$(printf '%s' "$BODY" | jq -r '.commit // empty' 2>/dev/null || true)"
+            if [ "$LIVE" = "$EXPECTED" ]; then
+              echo "La API ya ejecuta el commit $EXPECTED."
+              exit 0
+            fi
+            echo "[$i/40] en línea: '${LIVE:-sin respuesta}' | esperado: '$EXPECTED'"
+            sleep 15
+          done
+          echo "::error::La API no reportó el commit $EXPECTED en 10 minutos. Revisa el despliegue en el panel de Render."
+          exit 1
+
+  deploy-web:
+    name: Publicar frontend estático
+    needs: [build-image, deploy-api]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Pedir a Render que publique el frontend de este commit
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Falta el secreto RENDER_DEPLOY_HOOK_WEB. Ver docs/DESPLIEGUE.md"
+            exit 1
+          fi
+          case "$HOOK" in *\?*) SEP='&' ;; *) SEP='?' ;; esac
+          STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${HOOK}${SEP}ref=${GITHUB_SHA}")"
+          case "$STATUS" in
+            200|201|202) echo "Render aceptó la publicación del frontend (commit ${GITHUB_SHA::7}, HTTP $STATUS)." ;;
+            *) echo "::error::Render respondió HTTP $STATUS al publicar el frontend."; exit 1 ;;
+          esac
+
+      - name: Resumen
+        env:
+          IMAGE_REF: ${{ needs.build-image.outputs.image }}:${{ needs.build-image.outputs.tag }}
+          API_URL: ${{ vars.API_PUBLIC_URL }}
+          WEB_URL: ${{ vars.WEB_PUBLIC_URL }}
+        run: |
+          {
+            echo "### Despliegue enviado"
+            echo "- Imagen: \`${IMAGE_REF}\`"
+            echo "- API: ${API_URL:-(defina API_PUBLIC_URL)}"
+            echo "- Web: ${WEB_URL:-(defina WEB_PUBLIC_URL)}"
+          } >> "$GITHUB_STEP_SUMMARY"
