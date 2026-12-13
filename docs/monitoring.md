@@ -29,25 +29,28 @@ Notas:
 
 | Campo | Valor |
 |---|---|
-| Proveedor | `<UptimeRobot / Better Stack / StatusCake / otro>` |
-| Cuenta o workspace | `<...>` |
-| URL del dashboard | `<...>` |
-| Monitores configurados | `<IDs o nombres de cada monitor>` |
-| Ubicaciones de chequeo | `<p. ej. US East, South America>` |
-| Intervalo real configurado | `<...>` |
-| Contactos o canales de alerta | `<correo, Slack, SMS, webhook, etc.>` |
-| Horario de silencio o mantenimiento | `<...>` |
-| Documentación interna del proveedor | `<...>` |
+| Proveedor | `UptimeRobot` |
+| Cuenta o workspace | `gabrielber2000@gmail.com` |
+| URL del dashboard | `https://dashboard.uptimerobot.com/monitors/805008025` |
+| Monitores configurados | `https://hotel-bahia-web.onrender.com/api/health` |
+| Ubicaciones de chequeo | `Europe` |
+| Intervalo real configurado | `Cada 5 Min.` |
+| Contactos o canales de alerta | `Correo de la cuenta` |
+| Horario de silencio o mantenimiento | `N/A` |
+| Documentación interna del proveedor | `docs/DESPLIEGUE.md` |
 
+### Evidencia grafica del monitor funcionando:
+
+![Panel de UptimeRobot con monitor en estado UP](img/evidenciasmonitor.png)
 ## 4. Reglas de alerta
 
 | Condición | Severidad | Acción esperada | Responsable |
 |---|---|---|---|
-| `/health` o `/api/health` no responde durante `<N>` chequeos seguidos | `<alta/media>` | `<...>` | `<...>` |
-| Frontend no devuelve HTTP 200 durante `<N>` chequeos seguidos | `<alta/media>` | `<...>` | `<...>` |
-| `/version` no coincide con el commit esperado después de un despliegue | `<alta>` | Revisar Render y considerar rollback | `<...>` |
-| Latencia p95 superior a `<...>` durante `<...>` | `<media>` | `<...>` | `<...>` |
-| Errores 5xx superiores al `<...>%` durante `<...>` | `<alta>` | `<...>` | `<...>` |
+| `/health` o `/api/health` no responde durante `2` chequeos seguidos | `<alta/media>` | `Revisar Logs y Events en Render si falla tras un despliegue, ademas ejecutar el workflow Rollback.` | `Persona 1` |
+| Frontend no devuelve HTTP 200 durante `2` chequeos seguidos | `<alta/media>` | `Se revisa el sitio estatico en Render junto a su ultimo deploy` | `Persona 1` |
+| `/version` no coincide con el commit esperado después de un despliegue | `<alta>` | `Revisar Render y considerar rollback`| `Persona 2` |
+| Latencia p95 superior a `2 segundos` durante `30 min.` | `<media>` | `Se hace una revision manual al ser una funcion de paga, más no gratuita` | `Persona 2` |
+| Errores 5xx superiores al `5%` durante `15 min.` | `<alta>` | `Revisor logs de Render y /metrics que la cubren parcialmente` | `Persona 1` |
 
 ## 5. Respuesta ante incidentes
 
