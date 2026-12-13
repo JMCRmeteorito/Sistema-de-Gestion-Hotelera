@@ -12,7 +12,8 @@ merge a main ──▶ GitHub Actions (cd.yml)
                    ├─ 1. build-image ──▶ GHCR  ghcr.io/<usuario>/<repo>/backend:sha-<commit>
                    ├─ 2. migrate-db  ──▶ Neon  (docker run <imagen> ... migration:run)
                    ├─ 3. deploy-api  ──▶ Render (servicio web con imagen) · hook + imgURL · espera /version
-                   └─ 4. deploy-web  ──▶ Render (sitio estático) · hook + ref
+                   ├─ 4. deploy-web  ──▶ Render (sitio estático) · hook + ref
+                   └─ 5. smoke-test ──▶ verifica /health, /version y el frontend publicado
 
 Navegador ──▶ Render (Angular) ──/api/*──▶ Render (NestJS) ──TLS──▶ Neon (PostgreSQL)
 ```
@@ -100,13 +101,14 @@ commits ni logs.
 
 ### 7. Segunda ejecución
 
-*Actions → CD → Run workflow*. Los cuatro jobs deben quedar en verde.
+*Actions → CD → Run workflow*. Los cinco jobs deben quedar en verde.
 
 ### 8. Verificación
 
 - `https://<web>.onrender.com`: carga la aplicación.
 - `https://<web>.onrender.com/api/health`: `{"status":"ok",...}`.
 - `https://<api>.onrender.com/version`: muestra el commit desplegado.
+- [`monitoring.md`](monitoring.md): plantilla de monitores y alertas para completar.
 
 ## Qué ocurre en cada merge
 
@@ -116,12 +118,19 @@ commits ni logs.
 3. **deploy-api**: llama al hook de Render con `imgURL` y espera hasta 10 minutos a que `/version` informe el
    commit nuevo. Mientras la nueva versión no pase `/health`, Render mantiene la anterior.
 4. **deploy-web**: pide a Render publicar el frontend de ese mismo commit.
+5. **smoke-test**: verifica `/health`, `/version`, la portada del frontend y el proxy
+   `/api/*` hasta que todos respondan con el commit desplegado.
 
 Al crear una etiqueta `v*` solo se publica la imagen con la etiqueta de versión (no se despliega).
 
 ## Volver a una versión anterior
 
-Despliegue la etiqueta de una imagen ya publicada llamando al hook con su `imgURL` (con la URL codificada):
+Use **Actions → Rollback - Restaurar despliegue anterior → Run workflow** e indique la
+etiqueta exacta de la imagen en `image_tag` (por ejemplo `sha-a1b2c3d`). El workflow
+restaura la API y republica el commit del frontend; para etiquetas de versión como
+`0.3.0`, complete también `frontend_ref` con el SHA del commit correspondiente.
+
+También puede desplegar solo la API llamando al hook con su `imgURL` (con la URL codificada):
 
 ```bash
 curl -X POST "$RENDER_DEPLOY_HOOK_API&imgURL=ghcr.io%2Fusuario%2Frepo%2Fbackend%3Asha-a1b2c3d"

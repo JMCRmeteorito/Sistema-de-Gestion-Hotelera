@@ -1,0 +1,221 @@
+name: Rollback - Restaurar despliegue anterior
+
+# Uso manual: Actions → Rollback → Run workflow.
+# Restaura la imagen exacta de la API en Render y republica el commit del frontend.
+# Para etiquetas sha-<commit> el commit se deduce solo; para etiquetas de versión
+# indique frontend_ref con el SHA del commit que debe restaurar el sitio estático.
+# Render no expone el commit del frontend estático. Si la imagen restaurada tiene
+# /version con commit, se compara; las imágenes antiguas sin ese metadato se aceptan
+# cuando /health está sano y el sitio responde.
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Etiqueta exacta de la imagen en GHCR (por ejemplo sha-a1b2c3d o 0.3.0)'
+        required: true
+        type: string
+      frontend_ref:
+        description: 'Commit del frontend a restaurar (SHA corto o completo). Obligatorio si image_tag no empieza por sha-.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Comparte el grupo del CD para que un rollback nunca se mezcle con un despliegue normal.
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Restaurar API y frontend
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Validar objetivo y disparar despliegues
+        id: rollback
+        env:
+          HOOK_API: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+          HOOK_WEB: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          FRONTEND_REF_INPUT: ${{ inputs.frontend_ref }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$HOOK_API" ] || [ -z "$HOOK_WEB" ]; then
+            echo "::error::Faltan RENDER_DEPLOY_HOOK_API y/o RENDER_DEPLOY_HOOK_WEB en el environment production."
+            exit 1
+          fi
+
+          if [[ ! "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || [ "$IMAGE_TAG" = "latest" ]; then
+            echo "::error::image_tag debe ser una etiqueta Docker válida y no puede ser latest."
+            exit 1
+          fi
+
+          IMAGE_REPO="ghcr.io/${GITHUB_REPOSITORY,,}/backend"
+          IMAGE_REF="${IMAGE_REPO}:${IMAGE_TAG}"
+
+          IMAGE_COMMIT=""
+          if [[ "$IMAGE_TAG" =~ ^sha-([0-9a-fA-F]{7,40})$ ]]; then
+            IMAGE_COMMIT="${BASH_REMATCH[1]}"
+          fi
+
+          if [ -n "$FRONTEND_REF_INPUT" ]; then
+            FRONTEND_REF="$FRONTEND_REF_INPUT"
+          elif [ -n "$IMAGE_COMMIT" ]; then
+            FRONTEND_REF="$IMAGE_COMMIT"
+          else
+            echo "::error::No se puede deducir el commit desde '$IMAGE_TAG'. Indique frontend_ref."
+            exit 1
+          fi
+
+          if [[ ! "$FRONTEND_REF" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            echo "::error::frontend_ref debe ser un SHA de commit de 7 a 40 caracteres hexadecimales."
+            exit 1
+          fi
+
+          FRONTEND_REF_LOWER="$(printf '%s' "$FRONTEND_REF" | tr '[:upper:]' '[:lower:]')"
+          IMAGE_COMMIT_LOWER="$(printf '%s' "$IMAGE_COMMIT" | tr '[:upper:]' '[:lower:]')"
+          FRONTEND_REF="$FRONTEND_REF_LOWER"
+          EXPECTED_COMMIT="${FRONTEND_REF_LOWER:0:7}"
+
+          if [ -n "$IMAGE_COMMIT_LOWER" ] && [ "${FRONTEND_REF_LOWER:0:7}" != "${IMAGE_COMMIT_LOWER:0:7}" ]; then
+            echo "::error::frontend_ref no coincide con el commit de la etiqueta $IMAGE_TAG."
+            exit 1
+          fi
+
+          FRONTEND_REF_ENC="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$FRONTEND_REF")"
+          IMAGE_REF_ENC="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$IMAGE_REF")"
+
+          # Primero el frontend: la API actual es compatible hacia atrás y el sitio viejo
+          # puede seguir hablando con ella mientras Render termina ambos despliegues.
+          SEP='?'
+          case "$HOOK_WEB" in *\?*) SEP='&' ;; esac
+          STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${HOOK_WEB}${SEP}ref=${FRONTEND_REF_ENC}")"
+          case "$STATUS" in
+            200|201|202)
+              echo "Render aceptó republicar el frontend en ${FRONTEND_REF} (HTTP $STATUS)."
+              ;;
+            *)
+              echo "::error::Render respondió HTTP $STATUS al publicar el frontend."
+              exit 1
+              ;;
+          esac
+
+          SEP='?'
+          case "$HOOK_API" in *\?*) SEP='&' ;; esac
+          STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${HOOK_API}${SEP}imgURL=${IMAGE_REF_ENC}")"
+          case "$STATUS" in
+            200|201|202)
+              echo "Render aceptó restaurar la imagen ${IMAGE_REF} (HTTP $STATUS)."
+              ;;
+            401)
+              echo "::error::Render respondió 401: la clave del hook de la API es inválida."
+              exit 1
+              ;;
+            404)
+              echo "::error::Render respondió 404: imgURL inválida. Revise la ruta ghcr.io y la etiqueta."
+              exit 1
+              ;;
+            *)
+              echo "::error::Render respondió HTTP $STATUS al restaurar la API."
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "image_ref=${IMAGE_REF}"
+            echo "frontend_ref=${FRONTEND_REF}"
+            echo "expected_commit=${EXPECTED_COMMIT}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Esperar a que la API vuelva a la versión objetivo
+        env:
+          API_URL: ${{ vars.API_PUBLIC_URL || 'https://hotel-bahia-api.onrender.com' }}
+          EXPECTED_COMMIT: ${{ steps.rollback.outputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          API_URL="${API_URL%/}"
+          VERSION_FILE="$(mktemp)"
+          trap 'rm -f "$VERSION_FILE"' EXIT
+
+          for i in $(seq 1 40); do
+            HEALTH="$(curl -fsS -m 20 "${API_URL}/health" 2>/dev/null || true)"
+            : > "$VERSION_FILE"
+            VERSION_CODE="$(curl -sS -m 20 -o "$VERSION_FILE" -w '%{http_code}' "${API_URL}/version" 2>/dev/null || true)"
+            BODY="$(cat "$VERSION_FILE" 2>/dev/null || true)"
+
+            if ! printf '%s' "$HEALTH" | jq -e '.status == "ok"' >/dev/null 2>&1; then
+              echo "[$i/40] /health aún no está ok; reintentando en 15 s..."
+              sleep 15
+              continue
+            fi
+
+            if [ "$VERSION_CODE" = "200" ]; then
+              LIVE="$(printf '%s' "$BODY" | jq -r '.commit // "sin commit"' 2>/dev/null || echo 'sin commit')"
+              if [ "$LIVE" = "$EXPECTED_COMMIT" ]; then
+                echo "La API volvió a ejecutar el commit ${EXPECTED_COMMIT}."
+                exit 0
+              fi
+              if [ "$LIVE" = "unknown" ]; then
+                echo "La API está sana, pero esta imagen no tiene metadatos de commit en /version."
+                echo "Se acepta el rollback por /health; Render ya recibió la imagen exacta."
+                exit 0
+              fi
+              echo "[$i/40] commit en línea: ${LIVE} | esperado: ${EXPECTED_COMMIT}"
+            elif [ "$VERSION_CODE" = "404" ]; then
+              echo "La API está sana, pero esta imagen no expone /version."
+              echo "Se acepta el rollback por /health; Render ya recibió la imagen exacta."
+              exit 0
+            else
+              echo "[$i/40] /health ok, pero /version respondió HTTP ${VERSION_CODE:-sin respuesta}."
+            fi
+            sleep 15
+          done
+
+          echo "::error::La API no volvió al commit ${EXPECTED_COMMIT} en 10 minutos. Revise Render."
+          exit 1
+
+      - name: Verificar que el sitio responde
+        env:
+          WEB_URL: ${{ vars.WEB_PUBLIC_URL || 'https://hotel-bahia-web.onrender.com' }}
+        run: |
+          set -euo pipefail
+          WEB_URL="${WEB_URL%/}"
+
+          ok=false
+          for i in $(seq 1 30); do
+            INDEX="$(curl -fsS -m 20 "${WEB_URL}/" 2>/dev/null || true)"
+            HEALTH="$(curl -fsS -m 20 "${WEB_URL}/api/health" 2>/dev/null || true)"
+
+            if printf '%s' "$INDEX" | grep -q '<app-root' &&
+               printf '%s' "$HEALTH" | jq -e '.status == "ok"' >/dev/null 2>&1; then
+              ok=true
+              break
+            fi
+            echo "Verificación del sitio pendiente (intento $i/30); reintentando en 10 s..."
+            sleep 10
+          done
+
+          if [ "$ok" != "true" ]; then
+            echo "::error::El sitio o su proxy /api no respondieron correctamente tras el rollback."
+            exit 1
+          fi
+
+      - name: Resumen
+        env:
+          IMAGE_REF: ${{ steps.rollback.outputs.image_ref }}
+          FRONTEND_REF: ${{ steps.rollback.outputs.frontend_ref }}
+          API_URL: ${{ vars.API_PUBLIC_URL || 'https://hotel-bahia-api.onrender.com' }}
+          WEB_URL: ${{ vars.WEB_PUBLIC_URL || 'https://hotel-bahia-web.onrender.com' }}
+        run: |
+          {
+            echo "### Rollback solicitado"
+            echo "- Imagen API: \`${IMAGE_REF}\`"
+            echo "- Commit frontend: \`${FRONTEND_REF}\`"
+            echo "- API: ${API_URL%/}"
+            echo "- Web: ${WEB_URL%/}"
+          } >> "$GITHUB_STEP_SUMMARY"
