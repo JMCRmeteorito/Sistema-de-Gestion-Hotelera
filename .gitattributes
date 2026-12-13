@@ -3,6 +3,9 @@ Dockerfile text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
 *.sh text eol=lf
-.dockerignore text eol=lf # Se agregaron estas 3 excepciones para que git no los convierta en CRLF
+# Evita que Git convierta archivos de Docker a CRLF en entornos Windows.
+.dockerignore text eol=lf
 .env.example text eol=lf
 .gitattributes text eol=lf
+*.md text eol=lf
+
