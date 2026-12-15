@@ -3,10 +3,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
+import { In } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { Role } from '../src/auth/role.enum';
 import { Room } from '../src/inventory/rooms/room.entity';
+import { RoomChange } from '../src/reception/room-change.entity';
 import { Reservation } from '../src/reservations/reservation.entity';
+import { ReservationCharge } from '../src/supplies/reservation-charge.entity';
 import { UsersService } from '../src/users/users.service';
 
 // Levantar la app con migraciones puede tardar más que el timeout por defecto de Jest.
@@ -60,6 +63,18 @@ describe('RF-09 concurrencia de reservas (e2e)', () => {
     roomId = rooms[0].id;
 
     // Deja la habitación libre de reservas previas para que la prueba sea repetible.
+    // room_changes y reservation_charges referencian la reserva: se borran primero.
+    const previous = await dataSource.getRepository(Reservation).find({
+      where: { roomId },
+      select: { id: true },
+    });
+    const previousIds = previous.map((r) => r.id);
+    if (previousIds.length > 0) {
+      await dataSource.getRepository(RoomChange).delete({ reservationId: In(previousIds) });
+      await dataSource
+        .getRepository(ReservationCharge)
+        .delete({ reservationId: In(previousIds) });
+    }
     await dataSource.getRepository(Reservation).delete({ roomId });
   });
 
