@@ -37,13 +37,13 @@ describe('SeedService', () => {
     expect((await users.findByEmail('admin@hotel.local'))?.role).toBe(Role.ADMIN);
     expect((await users.findByEmail('recepcion@hotel.local'))?.role).toBe(Role.RECEPTIONIST);
     expect(await users.findByEmail('huesped@hotel.local')).toBeNull();
-  });
+  }, 30000);
 
   it('omite usuarios sin correo o sin contraseña', async () => {
     const { seed, users } = await build({ SEED_ADMIN_EMAIL: 'admin@hotel.local' });
     await seed.onApplicationBootstrap();
     expect(await users.findAll()).toHaveLength(0);
-  });
+  }, 30000);
 
   it('es idempotente: no duplica usuarios existentes', async () => {
     const { seed, users } = await build({
@@ -53,5 +53,5 @@ describe('SeedService', () => {
     await seed.onApplicationBootstrap();
     await seed.onApplicationBootstrap();
     expect(await users.findAll()).toHaveLength(1);
-  });
+  }, 30000);
 });

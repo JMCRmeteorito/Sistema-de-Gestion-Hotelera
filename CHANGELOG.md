@@ -6,6 +6,22 @@ versionado es [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+### Agregado
+
+- RF-05: control de dotación por habitación (stock, reabastecimiento, consumo con cargo a la reserva y alertas de existencias bajas).
+- RF-06: recepción con check-in/check-out, cambio de habitación con historial y cuenta de hospedaje en JSON y PDF.
+- RF-07: panel de administración con ocupación diaria, ingresos mensuales y reservas por estado; gestión de usuarios por rol.
+- RF-09: protección contra reservas simultáneas sobre la misma habitación (`SELECT ... FOR UPDATE`) con prueba e2e de concurrencia.
+- Suite e2e de flujo completo (`test/hotel-flow.e2e-spec.ts`) que recorre la API de punta a punta: observabilidad, autenticación, catálogo, inventario, disponibilidad, reservas, recepción, suministros y administración.
+
+### Completado en esta entrega
+
+- Cobertura de pruebas unitarias ≥ 70 % (ramas) y 50 pruebas e2e contra PostgreSQL real.
+- Documentación final del proyecto y evidencias de monitoreo.
+- Smoke test, rollback manual y despliegue en nube documentados.
+
 ## [0.2.0] - 2026-12-08
 
 ### Agregado
