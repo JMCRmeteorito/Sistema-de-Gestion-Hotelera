@@ -44,7 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        # mirror.gcr.io replica Docker Hub sin el rate limit de pulls anónimos (auth.docker.io 429).
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_USER: hotel
           POSTGRES_PASSWORD: hotel_e2e_password
