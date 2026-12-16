@@ -51,7 +51,10 @@ jobs:
             echo "version=$(git describe --tags --always)"
           } >> "$GITHUB_OUTPUT"
 
+      # mirror.gcr.io evita el rate limit de pulls anónimos de Docker Hub (auth.docker.io 429).
       - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - uses: docker/login-action@v4
         with:
